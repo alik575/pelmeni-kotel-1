@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#25152f">
+<title>Пельменный Котёл: От крошки до Чебурека</title>
+<style>
+:root{--ink:#fff7e8;--muted:#d9c9b9;--gold:#ffd36e;--pink:#ff8c9d;--panel:rgba(48,31,48,.88);--line:rgba(255,255,255,.13)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#20162a;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:manipulation}
+body{user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom);gap:8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:5px}
+.pill,.btn,.panel{background:var(--panel);border:1px solid var(--line);box-shadow:0 7px 22px #100b18aa;backdrop-filter:blur(10px)}
+.pill{border-radius:18px;padding:7px 12px;font-weight:800;font-size:14px;text-shadow:0 2px 3px #0006}
+#quest{margin:0 auto;width:min(560px,100%);border-radius:15px;padding:7px 11px;background:#3c2946dd;border:1px solid #ffffff20;font-size:12px;font-weight:700}
+.questline{height:6px;border-radius:8px;background:#ffffff20;margin-top:5px;overflow:hidden}.questfill{height:100%;width:0;background:linear-gradient(90deg,#ffb94e,#ffed9c);border-radius:8px}
+.spacer{flex:1}
+.bottom{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;pointer-events:auto}
+.btn{pointer-events:auto;border-radius:16px;padding:11px 14px;color:var(--ink);font-weight:850;font-size:14px;min-height:44px;background:linear-gradient(180deg,#65456b,#38263f);cursor:pointer;text-shadow:0 2px 2px #0006}
+.btn:active{transform:translateY(2px) scale(.98)}.btn.gold{background:linear-gradient(180deg,#ffdf88,#d88a32);color:#4b2b18;text-shadow:none}.btn.small{padding:8px 11px;min-height:38px;font-size:12px}.btn:disabled{opacity:.45}
+#toast{position:absolute;top:24%;left:50%;transform:translate(-50%,-10px) scale(.8);opacity:0;font-size:clamp(22px,6vw,42px);font-weight:1000;color:#fff4a8;text-shadow:0 4px 0 #9c4a26,0 8px 18px #000b;white-space:nowrap;transition:.18s;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:18px;background:#100b19b8;backdrop-filter:blur(7px);z-index:5;pointer-events:auto}
+.overlay.open{display:flex}.panel{width:min(520px,100%);max-height:88dvh;overflow:auto;border-radius:24px;padding:20px;background:linear-gradient(160deg,#563b59f5,#251c34f5);text-align:center}
+h1{font-size:clamp(24px,6vw,34px);line-height:1.05;margin:4px 0 8px;color:#ffe5a0}h2{font-size:23px;margin:0 0 10px}p{color:#f2dfd1;line-height:1.45;margin:8px 0 14px}.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.statgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.stat{background:#ffffff12;border:1px solid #ffffff18;border-radius:14px;padding:10px;font-weight:800}.muted{color:#d5c1d6;font-size:12px}.shopitem{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#ffffff12;border-radius:14px;padding:10px;margin:7px 0}
+#hint{font-size:12px;color:#fff1c8;text-align:center;text-shadow:0 2px 4px #000;opacity:.9}
+@media(min-width:700px){#ui{padding-left:22px;padding-right:22px}.bottom{gap:12px}.btn{font-size:15px;padding:12px 18px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+ <div class="top">
+  <div class="pill">🥟 <span id="coins">0</span></div>
+  <div class="pill">УРОВЕНЬ <span id="level">1</span></div>
+  <div class="pill">🏆 <span id="best">0</span></div>
+  <button class="btn small" id="soundBtn" aria-label="Звук">🔊</button>
+ </div>
+ <div id="quest"><div><span id="questText">Квест: собери 5 пельмешек → +30 🪙</span><span style="float:right" id="questCount">0/5</span></div><div class="questline"><div class="questfill" id="questFill"></div></div></div>
+ <div class="spacer"></div>
+ <div id="hint">Веди пальцем и отпусти, чтобы бросить пельмешку</div>
+ <div class="bottom">
+  <button class="btn small" id="wheelBtn">🎡 Колесо</button>
+  <button class="btn small" id="shopBtn">🛒 Кухня</button>
+  <button class="btn small" id="dailyBtn">🎁 Бонус</button>
+  <button class="btn small" id="boostBtn">⚡ Бустер</button>
+  <button class="btn small" id="pauseBtn">Ⅱ</button>
+ </div>
+</div>
+<div id="toast"></div>
+<div class="overlay" id="modal"><div class="panel" id="modalContent"></div></div>
+<script src="https://games.pikabu.ru/sdk/sdk.js"></script>
+<script>
+(()=>{'use strict';
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,DPR=1, sdk=null, sdkReady=false, soundOn=true, audio=null, paused=false, started=false, gameOver=false;
+let coins=0,score=0,best=0,level=1,throws=0,merged=0,combo=0,comboTimer=0,shake=0;
+let balls=[],particles=[],floaters=[],bg=[],last=0,dropX=0,aimX=0,dragging=false,dropReady=true;
+let lastFullscreen=0,chestAt=0,chestVisible=false,chestX=0,chestY=0,chestTaken=false;
+let lastDaily='',lastSeen=Date.now(),offlineCoins=0,questTarget=5,questProgress=0,questReward=30;
+let upgrades={size:0,bonus:0,magnet:0,slow:0},skin=0,reviveUsed=false;
+const tiers=[
+ {name:'Крошка',emoji:'🟡',r:13,pts:2},{name:'Пельмешек',emoji:'🥟',r:19,pts:5},{name:'Пельмень',emoji:'🥟',r:25,pts:10},
+ {name:'Вареник',emoji:'🥟',r:32,pts:18},{name:'Хинкали',emoji:'🥟',r:40,pts:30},{name:'Манты',emoji:'🥟',r:49,pts:50},
+ {name:'Чебурек',emoji:'🥟',r:60,pts:90},{name:'Гигантский чебурек',emoji:'🥟',r:72,pts:160}
+];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rand=(a,b)=>a+Math.random()*(b-a);
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=Math.floor(W*DPR);canvas.height=Math.floor(H*DPR);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0);initBg()}
+function initBg(){bg=Array.from({length:65},()=>({x:Math.random()*W,y:Math.random()*H,r:rand(1,3),v:rand(.12,.48),a:rand(.12,.45),p:rand(0,6)}))}
+addEventListener('resize',resize);resize();
+function pot(){return {x:W/2,y:H*.69,rx:Math.min(W*.43,235),ry:Math.min(H*.25,210)}}
+function floorY(){return Math.min(H*.87,H-120)}
+function load(){let d=null;try{d=JSON.parse(localStorage.getItem('pelmen_save')||'null')}catch(e){}if(d){coins=d.coins||0;best=d.best||0;level=d.level||1;score=d.score||0;upgrades=d.upgrades||upgrades;skin=d.skin||0;lastDaily=d.lastDaily||'';lastSeen=d.lastSeen||Date.now()}else{coins=0;best=0;level=1;score=0;lastSeen=Date.now()}offlineCoins=Math.min(500,Math.floor(Math.max(0,Date.now()-lastSeen)/60000)*2);lastSeen=Date.now();save()}
+function save(){const d={coins,best,level,score,upgrades,skin,lastDaily,lastSeen:Date.now()};try{localStorage.setItem('pelmen_save',JSON.stringify(d))}catch(e){}if(sdkReady&&sdk.storage){try{if(typeof sdk.storage.setItem==='function')sdk.storage.setItem('pelmen_save',JSON.stringify(d));else if(typeof sdk.storage.set==='function')sdk.storage.set('pelmen_save',d)}catch(e){}}}
+async function loadSDK(){try{if(window.PkbSDK){sdk=await PkbSDK.init();sdkReady=!!sdk;}}catch(e){console.warn('SDK init:',e)}}
+async function restoreSdkSave(){if(!sdkReady||!sdk?.storage)return;try{let raw=null;if(typeof sdk.storage.getItem==='function')raw=await sdk.storage.getItem('pelmen_save');else if(typeof sdk.storage.get==='function')raw=await sdk.storage.get('pelmen_save');let d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&typeof d==='object'){coins=d.coins??coins;best=d.best??best;level=d.level??level;score=d.score??score;upgrades=d.upgrades||upgrades;skin=d.skin??skin;lastDaily=d.lastDaily??lastDaily;lastSeen=d.lastSeen??lastSeen;offlineCoins=Math.min(500,Math.floor(Math.max(0,Date.now()-lastSeen)/60000)*2);lastSeen=Date.now();save()}}catch(e){console.warn('SDK storage read:',e)}}
+function pauseGame(){paused=true;stopMusic()}
+function resumeGame(){if(!gameOver){paused=false;last=performance.now();}}
+function stopMusic(){if(audio&&audio.ctx&&audio.ctx.state==='running'){try{audio.ctx.suspend()}catch(e){}}}
+function startMusic(){if(!soundOn)return;try{if(!audio){const ac=new (window.AudioContext||window.webkitAudioContext)();audio={ctx:ac};}audio.ctx.resume()}catch(e){}}
+function tone(freq=440,dur=.12,type='sine',vol=.045){if(!soundOn)return;try{if(!audio){const ac=new (window.AudioContext||window.webkitAudioContext)();audio={ctx:ac}}const ac=audio.ctx;ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(freq,ac.currentTime);g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dur)}catch(e){}}
+function chord(){let base=330+Math.min(combo,8)*28;[1,1.25,1.5].forEach((n,i)=>setTimeout(()=>tone(base*n,.24,'sine',.035),i*45))}
+function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),900)}
+function updateUI(){$('coins').textContent=coins;$('level').textContent=level;$('best').textContent=best;$('questCount').textContent=questProgress+'/'+questTarget;$('questFill').style.width=(questProgress/questTarget*100)+'%'}
+function randomTier(){return Math.random()<.78?0:1}
+function spawn(x,y,tier=randomTier(),vx=0,vy=0){const t=tiers[tier];balls.push({x,y,vx,vy,r:t.r*(1+upgrades.size*.035),tier,spin:rand(-.15,.15),rot:rand(-.3,.3),squash:0,flash:0,id:Math.random()})}
+function drop(x){if(paused||gameOver||!started||!dropReady)return;dropReady=false;const p=pot();x=clamp(x,p.x-p.rx+24,p.x+p.rx-24);spawn(x,Math.max(95,H*.22),randomTier(),rand(-.5,.5),1.2);throws++;tone(250,.06,'triangle',.025);setTimeout(()=>dropReady=true,420)}
+function burst(x,y,color,n=15){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),v=rand(1,5);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,life:rand(25,55),max:55,r:rand(2,5),color,star:Math.random()<.3})}}
+function floatText(x,y,text,color='#fff0a0',size=20){floaters.push({x,y,text,color,size,life:65})}
+function merge(a,b){const tier=Math.min(a.tier+1,tiers.length-1),x=(a.x+b.x)/2,y=(a.y+b.y)/2;let gain=tiers[tier].pts*(1+Math.min(combo,8)*.25)*(1+upgrades.bonus*.12);score+=Math.round(gain);coins+=Math.max(1,Math.floor(gain/3));merged++;questProgress++;combo++;comboTimer=100;burst(x,y,tier>=6?'#ffcf70':'#ffe6ad',tier>=5?32:17);floatText(x,y-15,combo>1?'x'+combo+'!':'+'+Math.round(gain),tier>=6?'#ffdf79':'#fff4c4',combo>2?28:20);chord();shake=Math.max(shake,tier>=5?8:2.5);
+if(questProgress>=questTarget){coins+=questReward;toast('КВЕСТ ВЫПОЛНЕН! +'+questReward);questProgress=0;questTarget=10+Math.floor(Math.random()*8);questReward=40+level*5;save()}
+spawn(x,y,tier,rand(-1,1),-2.5);updateUI();if(tier===tiers.length-1){level++;coins+=100;toast('ГИГАНТСКИЙ ЧЕБУРЕК! +100');save();setTimeout(()=>{paused=true;openModal(`<h2>Гигантский чебурек! 🥟</h2><p>Новый уровень и +100 монет уже твои. Хочешь получить ещё +100?</p><div class="row"><button class="btn gold" id="levelDouble">Удвоить награду за рекламу</button><button class="btn" id="levelContinue">Продолжить</button></div>`);$('levelContinue').onclick=async()=>{closeModal();resumeGame();await showFullscreenAdSafely()};$('levelDouble').onclick=async()=>{let ok=await showRewardedAdSafely(()=>{coins+=100;toast('НАГРАДА x2! +100');save();updateUI()});if(ok){closeModal();resumeGame();await showFullscreenAdSafely()}}},800)}}
+function collide(){for(let i=0;i<balls.length;i++){for(let j=i+1;j<balls.length;j++){let a=balls[i],b=balls[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),min=a.r+b.r;if(d<min&&d>0){if(a.tier===b.tier){balls.splice(j,1);balls.splice(i,1);merge(a,b);return true}else{let overlap=(min-d)/2,nx=dx/d,ny=dy/d;a.x-=nx*overlap;b.x+=nx*overlap;a.y-=ny*overlap;b.y+=ny*overlap;let rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rel<0){let impulse=rel*.48;a.vx+=impulse*nx;b.vx-=impulse*nx;a.vy+=impulse*ny;b.vy-=impulse*ny}}}}}return false}
+function physics(dt){const p=pot(),g=.24*(1+upgrades.slow*.04);for(let b of balls){b.vy+=g*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.vx*=Math.pow(.995,dt);b.vy*=Math.pow(.999,dt);b.rot+=b.spin*dt;b.squash*=Math.pow(.88,dt);b.flash=Math.max(0,b.flash-dt);let left=p.x-p.rx+b.r*.55,right=p.x+p.rx-b.r*.55,bottom=p.y+p.ry-b.r*.6;if(b.x<left){b.x=left;b.vx=Math.abs(b.vx)*.58}if(b.x>right){b.x=right;b.vx=-Math.abs(b.vx)*.58}if(b.y>bottom){b.y=bottom;b.vy=-Math.abs(b.vy)*.38;b.vx*=.88}if(b.y<45+b.r){b.y=45+b.r;b.vy=Math.abs(b.vy)*.35}}
+for(let i=0;i<3;i++){if(!collide())break}
+if(comboTimer>0)comboTimer-=dt;else combo=0;
+if(balls.length>0&&balls.some(b=>b.y<100&&b.vy<.2)){if(balls.filter(b=>b.y<125).length>=4)endGame()}
+if(chestVisible){chestX+=Math.sin(performance.now()/380)*.7;chestY=H*.48+Math.sin(performance.now()/280)*10}
+}
+function drawDumpling(b){let t=tiers[b.tier],r=b.r;ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.rot);ctx.scale(1+b.squash*.35,1-b.squash*.25);
+ctx.shadowColor='#080611aa';ctx.shadowBlur=13;ctx.shadowOffsetY=7;
+let grad=ctx.createRadialGradient(-r*.36,-r*.48,r*.08,0,0,r*1.25);grad.addColorStop(0,'#fff6d8');grad.addColorStop(.28,b.tier>=5?'#f8c46e':'#f1d49a');grad.addColorStop(.72,b.tier>=5?'#c87838':'#c58a50');grad.addColorStop(1,'#75452f');
+ctx.fillStyle=grad;ctx.beginPath();ctx.ellipse(0,0,r*1.05,r*.78,0,0,Math.PI*2);ctx.fill();
+ctx.shadowBlur=0;ctx.strokeStyle='#7d4a31';ctx.lineWidth=Math.max(2,r*.1);ctx.stroke();
+ctx.strokeStyle='#fff0c9';ctx.lineWidth=Math.max(2,r*.09);ctx.beginPath();ctx.arc(0,-r*.08,r*.78,Math.PI*1.08,Math.PI*1.92);ctx.stroke();
+ctx.fillStyle='#fff9e8aa';ctx.beginPath();ctx.ellipse(-r*.35,-r*.32,r*.35,r*.14,-.4,0,Math.PI*2);ctx.fill();
+if(b.tier>=2){ctx.strokeStyle='#9c603e';ctx.lineWidth=1.5;for(let k=-1;k<=1;k++){ctx.beginPath();ctx.moveTo(k*r*.32,-r*.42);ctx.quadraticCurveTo(k*r*.25,0,k*r*.32,r*.4);ctx.stroke()}}
+ctx.restore()}
+function drawPot(){const p=pot();ctx.save();ctx.shadowColor='#08040d';ctx.shadowBlur=25;ctx.shadowOffsetY=12;
+let g=ctx.createLinearGradient(p.x-p.rx,p.y-p.ry,p.x+p.rx,p.y+p.ry);g.addColorStop(0,'#b66b4b');g.addColorStop(.28,'#f1b16e');g.addColorStop(.53,'#88452f');g.addColorStop(.78,'#d58b5a');g.addColorStop(1,'#63352e');
+ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(p.x,p.y,p.rx,p.ry,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#f8c78b';ctx.lineWidth=8;ctx.stroke();
+ctx.fillStyle='#432638';ctx.beginPath();ctx.ellipse(p.x,p.y-p.ry*.07,p.rx*.91,p.ry*.83,0,0,Math.PI*2);ctx.fill();
+let soup=ctx.createRadialGradient(p.x,p.y-p.ry*.3,3,p.x,p.y,p.rx);soup.addColorStop(0,'#e7a65e');soup.addColorStop(.65,'#a85b39');soup.addColorStop(1,'#633c38');ctx.fillStyle=soup;ctx.beginPath();ctx.ellipse(p.x,p.y-p.ry*.07,p.rx*.88,p.ry*.8,0,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle='#ffd49a';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(p.x,p.y-p.ry*.07,p.rx*.9,p.ry*.82,0,Math.PI,Math.PI*2);ctx.stroke();
+ctx.restore()}
+function draw(){ctx.clearRect(0,0,W,H);let bgG=ctx.createLinearGradient(0,0,0,H);bgG.addColorStop(0,'#26172f');bgG.addColorStop(.55,'#553348');bgG.addColorStop(1,'#24182d');ctx.fillStyle=bgG;ctx.fillRect(0,0,W,H);
+for(let s of bg){s.y-=s.v;if(s.y<0)s.y=H;s.x+=Math.sin(performance.now()/2000+s.p)*.12;ctx.globalAlpha=s.a;ctx.fillStyle='#ffe2a6';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+let p=pot();let glow=ctx.createRadialGradient(p.x,p.y,5,p.x,p.y,p.rx*1.5);glow.addColorStop(0,'#ffb96a22');glow.addColorStop(1,'#ffb96a00');ctx.fillStyle=glow;ctx.fillRect(p.x-p.rx*2,p.y-p.ry*2,p.rx*4,p.ry*4);
+if(shake>0){ctx.save();ctx.translate(rand(-shake,shake),rand(-shake,shake));shake*=.85}
+drawPot();
+for(let b of balls)drawDumpling(b);
+if(dragging&&!paused&&!gameOver){ctx.strokeStyle='#ffe7a4aa';ctx.setLineDash([6,8]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(aimX,75);ctx.lineTo(aimX,H*.39);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=.5;drawDumpling({x:aimX,y:85,r:18,tier:0,rot:0,squash:0});ctx.globalAlpha=1}
+if(chestVisible){ctx.save();ctx.translate(chestX,chestY);ctx.shadowColor='#ffd45c';ctx.shadowBlur=22;let cg=ctx.createLinearGradient(-24,-20,24,20);cg.addColorStop(0,'#fff2a1');cg.addColorStop(.5,'#e9a52f');cg.addColorStop(1,'#8e4a1e');ctx.fillStyle=cg;ctx.strokeStyle='#ffe8a0';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(-25,-18,50,38,8);ctx.fill();ctx.stroke();ctx.fillStyle='#fff4c2';ctx.fillRect(-5,-3,10,12);ctx.restore()}
+if(shake>0)ctx.restore();
+for(let i=particles.length-1;i>=0;i--){let q=particles[i];q.x+=q.vx;q.y+=q.vy;q.vy+=.12;q.life--;ctx.globalAlpha=Math.max(0,q.life/q.max);ctx.fillStyle=q.color;ctx.beginPath();if(q.star){ctx.arc(q.x,q.y,q.r,0,Math.PI*2)}else ctx.rect(q.x,q.y,q.r,q.r);ctx.fill();if(q.life<=0)particles.splice(i,1)}ctx.globalAlpha=1;
+for(let i=floaters.length-1;i>=0;i--){let f=floaters[i];f.y-=.7;f.life--;ctx.globalAlpha=f.life/65;ctx.fillStyle=f.color;ctx.font='1000 '+f.size+'px system-ui';ctx.textAlign='center';ctx.shadowColor='#4b1f26';ctx.shadowBlur=8;ctx.fillText(f.text,f.x,f.y);if(f.life<=0)floaters.splice(i,1)}ctx.globalAlpha=1;
+}
+function loop(t){let dt=Math.min(2.2,(t-last)/16.67||1);last=t;if(started&&!paused&&!gameOver)physics(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+function pointerX(e){const r=canvas.getBoundingClientRect();return e.clientX-r.left}
+canvas.addEventListener('pointerdown',e=>{if(paused||gameOver)return;let x=pointerX(e);if(chestVisible&&Math.hypot(x-chestX,e.clientY-chestY)<55){chestTaken=true;chestVisible=false;showRewardedAdSafely(()=>{coins+=250;toast('+250 ЗОЛОТЫХ МОНЕТ!');burst(chestX,chestY,'#ffd85b',35);save();updateUI()});return}dragging=true;aimX=x;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(dragging)aimX=pointerX(e)});
+canvas.addEventListener('pointerup',e=>{if(dragging){drop(aimX);dragging=false}});
+function openModal(html){$('modalContent').innerHTML=html;$('modal').classList.add('open')}
+function closeModal(){$('modal').classList.remove('open')}
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
+function pauseMenu(){if(gameOver)return;paused=true;openModal(`<h2>Передышка на кухне</h2><p>Котёл подождёт. Пельмешки никуда не убегут!</p><div class="row"><button class="btn gold" id="continueBtn">Продолжить</button><button class="btn" id="soundModal">Звук: ${soundOn?'вкл':'выкл'}</button></div>`);$('continueBtn').onclick=()=>{closeModal();resumeGame()};$('soundModal').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔊':'🔇';pauseMenu()}}
+$('pauseBtn').onclick=pauseMenu;
+$('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔊':'🔇';if(soundOn)startMusic();else stopMusic()};
+async function showFullscreenAdSafely(){if(!sdkReady||!sdk?.ads?.fullscreen||!started)return false;const now=Date.now();if(now-lastFullscreen<120000)return false;try{if(!sdk.ads.fullscreen.isSupported)return false;const can=await sdk.ads.fullscreen.canShow();if(!can)return false;pauseGame();const result=await sdk.ads.fullscreen.show();lastFullscreen=Date.now();if(!gameOver)resumeGame();if(!result?.rendered)console.warn('Реклама не показана:',result?.reason);return !!result?.rendered}catch(e){console.warn('Fullscreen:',e);if(!gameOver)resumeGame();return false}}
+async function showRewardedAdSafely(onReward){if(!sdkReady||!sdk?.ads?.rewarded)return false;try{if(!sdk.ads.rewarded.isSupported)return false;const can=await sdk.ads.rewarded.canShow();if(!can)return false;pauseGame();const result=await sdk.ads.rewarded.show();resumeGame();if(result&&result.rendered&&result.reward){onReward?.();save();updateUI();return true}return false}catch(e){console.warn('Rewarded:',e);resumeGame();return false}}
+async function refreshRewardButtons(){const a=sdkReady&&sdk?.ads?.rewarded;let ok=false;try{ok=!!(a&&a.isSupported&&await a.canShow())}catch(e){}$('dailyBtn').style.display='';$('wheelBtn').style.display='';$('rewardAvailable').style.display=ok?'':'none';}
+function endGame(){if(gameOver)return;gameOver=true;paused=true;best=Math.max(best,score);save();stopMusic();showGameOver()}
+function showGameOver(){let revive=sdkReady&&sdk?.ads?.rewarded?.isSupported;openModal(`<h2>Котёл переполнен!</h2><p>Счёт: <b>${score}</b> · Рекорд: <b>${best}</b></p><div class="statgrid"><div class="stat">🥟 ${merged}<br><span class="muted">слияний</span></div><div class="stat">🪙 ${coins}<br><span class="muted">монет</span></div></div><div class="row">${revive?'<button class="btn gold" id="reviveBtn">✨ Второй шанс</button>':''}<button class="btn" id="againBtn">Играть снова</button></div><p class="muted">Можно продолжить без рекламы — просто начни новую партию.</p>`);if($('reviveBtn'))$('reviveBtn').onclick=async()=>{const ok=await showRewardedAdSafely(()=>{gameOver=false;paused=false;reviveUsed=true;balls=balls.slice(0,Math.max(2,Math.floor(balls.length*.55)));balls.forEach(b=>b.y=Math.min(b.y,H*.48));toast('ВТОРОЙ ШАНС!');closeModal()});if(!ok)toast('Награда сейчас недоступна')};$('againBtn').onclick=async()=>{closeModal();await showFullscreenAdSafely();newGame()}}
+function newGame(){balls=[];particles=[];floaters=[];score=0;combo=0;throws=0;merged=0;gameOver=false;paused=false;reviveUsed=false;level=1;updateUI();spawn(W/2,H*.65,0);spawn(W/2+24,H*.65,0);startMusic()}
+async function rewardedEntry(label,reward){const ok=await showRewardedAdSafely(reward);if(!ok)toast('Реклама сейчас недоступна');}
+function daily(){let today=new Date().toDateString();if(lastDaily===today){openModal('<h2>До завтра! 🌙</h2><p>Ежедневный подарок уже забран. Возвращайся завтра за новой порцией удачи.</p><button class="btn gold" id="ok">Хорошо</button>');$('ok').onclick=closeModal;return}lastDaily=today;let gift=100+level*10;coins+=gift;save();updateUI();openModal(`<h2>Доброе утро, повар! 🎁</h2><p>Твой ежедневный подарок: <b>${gift} монет</b>.</p><div class="row"><button class="btn gold" id="doubleDaily">Удвоить за рекламу x2</button><button class="btn" id="takeDaily">Забрать</button></div>`);$('takeDaily').onclick=closeModal;$('doubleDaily').onclick=async()=>{let ok=await showRewardedAdSafely(()=>{coins+=gift;toast('ПОДАРОК x2!');save();updateUI()});if(ok)closeModal();else toast('Можно забрать обычный подарок')}}
+function wheel(){let prize=[40,60,80,100,150,250][Math.floor(Math.random()*6)];openModal(`<h2>Колесо Фортуны 🎡</h2><p style="font-size:48px">🎡</p><p>Бесплатный поворот — <b>${prize} монет</b>!</p><div class="row"><button class="btn gold" id="spin">Крутить</button><button class="btn" id="wheelAd">Ещё вращение за рекламу</button></div>`);$('spin').onclick=()=>{coins+=prize;save();updateUI();closeModal();toast('+'+prize+' МОНЕТ!')};$('wheelAd').onclick=async()=>{let ok=await showRewardedAdSafely(()=>{coins+=prize*2;toast('УДАЧА x2!')});if(ok)closeModal()}}
+function shop(){let html=`<h2>Кухня улучшений 🛒</h2><p>Прокачай котёл и открой новые образы.</p>`;const items=[['size','Большие пельмешки','Увеличивает размер фишек',120],['bonus','Щедрая начинка','Больше монет за слияния',150],['magnet','Кулинарный магнит','Пельмешки чуть сильнее притягиваются',180],['slow','Тихое кипение','Мягче отскоки и движение',200]];for(let [k,n,d,c] of items)html+=`<div class="shopitem"><div><b>${n}</b><div class="muted">${d} · ур. ${upgrades[k]}</div></div><button class="btn small" data-up="${k}">${c+upgrades[k]*80} 🪙</button></div>`;html+=`<div class="row"><button class="btn" id="skin">🎨 Сменить стиль</button><button class="btn" id="shopAd">🎁 Бесплатное улучшение за рекламу</button><button class="btn gold" id="closeShop">Готово</button></div>`;openModal(html);$('closeShop').onclick=closeModal;$('skin').onclick=()=>{skin=(skin+1)%4;toast(['Классика!','Клубничный!','Фисташковый!','Золотой!'][skin]);save()};document.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{let k=b.dataset.up,c=({size:120,bonus:150,magnet:180,slow:200}[k])+upgrades[k]*80;if(coins>=c){coins-=c;upgrades[k]++;save();updateUI();shop()}else toast('Не хватает монет')});$('shopAd').onclick=async()=>{let ok=await showRewardedAdSafely(()=>{let k=['size','bonus','magnet','slow'][Math.floor(Math.random()*4)];upgrades[k]++;toast('БЕСПЛАТНОЕ УЛУЧШЕНИЕ!');save();shop()});if(!ok)toast('Реклама сейчас недоступна')}}
+$('dailyBtn').onclick=daily;$('wheelBtn').onclick=wheel;$('shopBtn').onclick=shop;
+$('boostBtn').onclick=()=>{openModal(`<h2>Секретный рецепт ⚡</h2><p>Мощный временный бустер: котёл встряхнётся, а мелкие пельмешки соберутся ближе друг к другу.</p><div class="row"><button class="btn gold" id="boostAd">Получить бустер за рекламу</button><button class="btn" id="boostCoins">Купить за 80 🪙</button><button class="btn" id="boostClose">Назад</button></div>`);$('boostClose').onclick=closeModal;const activate=()=>{balls.forEach(b=>{if(b.tier<3){b.vx+=(W/2-b.x)*.012;b.vy-=.7}});burst(W/2,H*.55,'#8ff5e8',24);toast('МАГНИТ ВКЛЮЧЁН!');closeModal()};$('boostAd').onclick=async()=>{let ok=await showRewardedAdSafely(activate);if(!ok)toast('Реклама сейчас недоступна')};$('boostCoins').onclick=()=>{if(coins>=80){coins-=80;updateUI();activate();save()}else toast('Не хватает монет')}};
+function chestLoop(){if(started&&!paused&&!gameOver&&!chestVisible&&Date.now()-chestAt>45000){chestVisible=true;chestAt=Date.now();chestTaken=false;chestX=W*.5;chestY=H*.48;toast('ЗОЛОТОЙ СУНДУК!')} }
+setInterval(chestLoop,1000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseGame();if(audio)stopMusic();save()}else{if(!gameOver){paused=false;last=performance.now();}}});
+async function boot(){load();updateUI();await loadSDK();await restoreSdkSave();updateUI();
+ // Preloader: вызывается только до gameStarted().
+ if(sdkReady&&sdk?.ads?.preloader){try{if(sdk.ads.preloader.isSupported){const canShowAd=await sdk.ads.preloader.canShow();if(canShowAd){stopMusic();await sdk.ads.preloader.show()}}}catch(e){console.warn('Preloader:',e)}}
+ started=true;newGame();if(sdkReady){try{sdk.gameStarted()}catch(e){console.warn('gameStarted:',e)}}
+ if(offlineCoins>0){coins+=offlineCoins;save();updateUI();openModal(`<h2>Пока тебя не было 🌙</h2><p>На кухне накопилось <b>${offlineCoins} монет</b>!</p><button class="btn gold" id="offlineTake">Забрать</button><button class="btn" id="offlineDouble">Удвоить за рекламу x2</button>`);$('offlineTake').onclick=closeModal;$('offlineDouble').onclick=async()=>{let ok=await showRewardedAdSafely(()=>{coins+=offlineCoins;toast('ОФЛАЙН-БОНУС x2!');save();updateUI()});if(ok)closeModal()}}
+ refreshRewardButtons();setTimeout(()=>{if(!paused&&!gameOver)toast('БРОСАЙ И ОБЪЕДИНЯЙ!')},500);
+}
+boot();
+})();
+</script>
+</body>
+</html>
